@@ -53,8 +53,13 @@ fun AppNavHost(session: SessionViewModel = viewModel { SessionViewModel(AppConta
             val vm = viewModel { AuthViewModel(AppContainer.authRepository) }
             RegisterScreen(vm, onLoginClick = { navController.popBackStack() })
         }
-        composable(Routes.LIST) {
+        composable(Routes.LIST) { entry ->
             val vm = viewModel { SnapshotListViewModel(AppContainer.snapshotRepository, AppContainer.authRepository) }
+            // One-shot message from the edit screen ("Saved …"), shown as a snackbar on the list.
+            val saved by entry.savedStateHandle.getStateFlow<String?>(SAVED_MESSAGE, null).collectAsStateWithLifecycle()
+            LaunchedEffect(saved) {
+                saved?.let { vm.showMessage(it); entry.savedStateHandle[SAVED_MESSAGE] = null }
+            }
             SnapshotListScreen(
                 vm,
                 onAdd = { navController.navigate(Routes.edit()) },
@@ -67,10 +72,19 @@ fun AppNavHost(session: SessionViewModel = viewModel { SessionViewModel(AppConta
         ) { entry ->
             val id = entry.arguments?.getString("id") // null = create
             val vm = viewModel { SnapshotEditViewModel(id, AppContainer.snapshotRepository) }
-            SnapshotEditScreen(vm, onDone = { navController.popBackStack() })
+            SnapshotEditScreen(
+                vm,
+                onDone = { navController.popBackStack() },
+                onSaved = {
+                    navController.previousBackStackEntry?.savedStateHandle?.set(SAVED_MESSAGE, "Saved – the server is checking it")
+                    navController.popBackStack()
+                },
+            )
         }
     }
 }
+
+private const val SAVED_MESSAGE = "savedMessage"
 
 private fun NavHostController.navigateClearingBackStack(route: String) = navigate(route) {
     popUpTo(graph.id) { inclusive = true }

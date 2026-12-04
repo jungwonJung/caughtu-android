@@ -153,6 +153,15 @@ Seed data (`emulator-data/`): the `snapshotTypes` reference collection and the 2
 
 Add `--export-on-exit` to the start command if you want to keep the data you create between runs.
 
+### Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| Every snapshot stays **Pending** | The function was not built: the Emulator log says `functions/lib/index.js does not exist`. Run `npm --prefix functions run build` (step 2) and restart the emulators. Decisions appear in Emulator UI → Logs. |
+| Emulator fails because of the Java version | Use JDK 21 (`JAVA_HOME` → Android Studio's `jbr`). |
+| The app shows cloud data / can't connect | Use the `debug` build on an Android **emulator**; reinstall the app after switching builds. |
+| `SDK location not found` when building from the command line | `export ANDROID_HOME=~/Library/Android/sdk` (Android Studio writes `local.properties` itself). |
+
 ### Cloud project (maintainers)
 
 - Deploy rules: `firebase deploy --only firestore:rules`

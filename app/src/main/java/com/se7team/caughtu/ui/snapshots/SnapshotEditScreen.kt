@@ -53,9 +53,9 @@ import com.se7team.caughtu.ui.auth.LoadingButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SnapshotEditScreen(viewModel: SnapshotEditViewModel, onDone: () -> Unit) {
+fun SnapshotEditScreen(viewModel: SnapshotEditViewModel, onDone: () -> Unit, onSaved: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    LaunchedEffect(state.isDone) { if (state.isDone) onDone() }
+    LaunchedEffect(state.isDone) { if (state.isDone) onSaved() }
 
     Scaffold(
         topBar = {

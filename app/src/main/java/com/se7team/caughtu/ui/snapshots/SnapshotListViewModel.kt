@@ -67,6 +67,8 @@ class SnapshotListViewModel(
         }
     }
 
+    fun showMessage(text: String) = extras.update { it.copy(message = text) }
+
     fun messageShown() = extras.update { it.copy(message = null) }
 
     fun logout() = auth.logout()
