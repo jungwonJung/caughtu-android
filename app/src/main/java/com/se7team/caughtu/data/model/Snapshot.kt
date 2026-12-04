@@ -18,6 +18,7 @@ data class Snapshot(
     val notFollowingBackCount: Long = 0L,
     val status: SnapshotStatus = SnapshotStatus.PENDING, // decided by the server (Cloud Function), never by the app
     val rejectReason: String? = null,     // set by the server when rejected
+    val isWaitingForNetwork: Boolean = false, // saved on the phone, not yet on the server (offline)
     val createdAt: Long? = null,          // server timestamp
     val updatedAt: Long? = null,          // server timestamp
 )

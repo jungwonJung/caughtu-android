@@ -139,7 +139,7 @@ private fun SnapshotRow(item: Snapshot, onClick: () -> Unit, onDelete: () -> Uni
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                StatusLabel(item.status)
+                StatusLabel(item.status, item.isWaitingForNetwork)
                 if (item.status == SnapshotStatus.REJECTED && item.rejectReason != null) {
                     Text(item.rejectReason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
@@ -162,19 +162,21 @@ private fun SnapshotRow(item: Snapshot, onClick: () -> Unit, onDelete: () -> Uni
 
 /** R3: server-decided status, updated live by the snapshot listener. */
 @Composable
-private fun StatusLabel(status: SnapshotStatus) {
-    val color = when (status) {
-        SnapshotStatus.PENDING -> MaterialTheme.colorScheme.onSurfaceVariant
-        SnapshotStatus.CONFIRMED -> StatusGreen
-        SnapshotStatus.REJECTED -> MaterialTheme.colorScheme.error
+private fun StatusLabel(status: SnapshotStatus, waitingForNetwork: Boolean) {
+    val text = if (waitingForNetwork) "Waiting for network" else status.label
+    val color = when {
+        waitingForNetwork -> MaterialTheme.colorScheme.onSurfaceVariant
+        status == SnapshotStatus.PENDING -> MaterialTheme.colorScheme.onSurfaceVariant
+        status == SnapshotStatus.CONFIRMED -> StatusGreen
+        else -> MaterialTheme.colorScheme.error
     }
     Surface(
         shape = RoundedCornerShape(50),
         color = color.copy(alpha = 0.15f),
-        modifier = Modifier.padding(top = 6.dp).clearAndSetSemantics { contentDescription = "Status: ${status.label}" },
+        modifier = Modifier.padding(top = 6.dp).clearAndSetSemantics { contentDescription = "Status: $text" },
     ) {
         Text(
-            status.label,
+            text,
             color = color,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,

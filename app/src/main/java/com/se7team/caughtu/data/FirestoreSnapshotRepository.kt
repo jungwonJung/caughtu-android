@@ -13,6 +13,9 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
+import com.google.android.gms.tasks.Task
+import com.google.firebase.firestore.MetadataChanges
 
 class FirestoreSnapshotRepository(
     private val db: FirebaseFirestore = Firebase.firestore,
@@ -28,7 +31,8 @@ class FirestoreSnapshotRepository(
         // The query itself filters by owner – the rules would reject an unfiltered query anyway.
         val registration = snapshots
             .whereEqualTo("ownerId", requireUid())
-            .addSnapshotListener { result, error ->
+            // INCLUDE: also fires when a queued (offline) write reaches the server, so "Waiting for network" clears.
+            .addSnapshotListener(MetadataChanges.INCLUDE) { result, error ->
                 if (error != null) {
                     close(DataException(friendlyDataMessage(error), error)); return@addSnapshotListener
                 }
@@ -54,18 +58,31 @@ class FirestoreSnapshotRepository(
             "ownerId" to requireUid(),
             "createdAt" to FieldValue.serverTimestamp(),
         )
-        snapshots.add(fields).await().id
+        val doc = snapshots.document() // id is known before the server answers
+        doc.set(fields).awaitOrQueued()
+        doc.id
     }
 
     // update() only touches the given fields: ownerId and createdAt are never sent.
     override suspend fun updateSnapshot(id: String, input: SnapshotInput): Result<Unit> = call {
-        snapshots.document(id).update(input.toFields()).await()
-        Unit
+        snapshots.document(id).update(input.toFields()).awaitOrQueued()
     }
 
     override suspend fun deleteSnapshot(id: String): Result<Unit> = call {
-        snapshots.document(id).delete().await()
-        Unit
+        snapshots.document(id).delete().awaitOrQueued()
+    }
+
+    /**
+     * Offline, Firestore keeps the write in its local cache and sends it when the network is back,
+     * but the Task only completes after the server answers. Waiting for it would freeze the form,
+     * so after a few seconds the write counts as queued; the list shows it as "Waiting for network".
+     */
+    private suspend fun Task<Void>.awaitOrQueued() {
+        withTimeoutOrNull(WRITE_TIMEOUT_MS) { await() }
+    }
+
+    private companion object {
+        const val WRITE_TIMEOUT_MS = 4_000L
     }
 
     private inline fun <T> call(block: () -> T): Result<T> =
