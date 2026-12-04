@@ -1,8 +1,10 @@
 # CaughtU
 
-**Problem statement:** Students who use Instagram can't safely see who doesn't follow them back, because existing apps demand their Instagram password and a weekly subscription.
+**Problem:** Students who use Instagram can't safely see who doesn't follow them back, because existing apps demand their Instagram password and a weekly subscription.
 
-CaughtU reads the official Instagram *"Download your information"* export instead — no Instagram login, no password sharing — and shows who doesn't follow you back, your fans and your mutuals. Each analysis is saved as a snapshot so you can track changes over time. **Privacy:** only the counts and your own label/note go to the cloud – the export file and the usernames in it never leave the phone.
+**Solution:** CaughtU works from the official Instagram *"Download your information"* export – no Instagram login, no password sharing. The CaughtU analysis gives three numbers (followers, following, *don't follow you back*); this Android app saves each analysis as a **snapshot** in the cloud, so a student can track the numbers over time, search them and compare checks. **Privacy:** only the counts and the student's own label/note go to the cloud – never the export file or any username.
+
+📊 Slides: [`docs/presentation.pdf`](docs/presentation.pdf) · 🎬 Demo video (2–3 min): **TODO – add link**
 
 ## Team – se7team
 
@@ -10,38 +12,37 @@ CaughtU reads the official Instagram *"Download your information"* export instea
 | --- | --- |
 | Jungwon Jung ([@jungwonJung](https://github.com/jungwonJung)) | Product Owner · Tech Lead · Developer · QA/DevOps (one-person team) |
 
-## Definition of Done
-
-A story is done when:
-
-1. It is merged to `main` through a PR that says `Closes #…`, after I review and test my own changes (one-person team, no second reviewer).
-2. It works on a second device (a physical phone or a second emulator), signed in as a second account.
-3. It does not crash on invalid input, screen rotation or Back.
-4. Its acceptance criteria are ticked and its issue is closed.
-
-## MVP features
+## Features
 
 | # | Feature | Status |
 | --- | --- | --- |
-| 1 | Register, log in, log out, auto-login (Firebase Auth) | ✅ Sprint 1 (Lab 1) |
-| 2 | Live list of my snapshots, search, empty states | ✅ Sprint 2 (Lab 2) |
-| 3 | Create / edit a snapshot (type picker, date picker, validation) | ✅ Sprint 2 (Lab 2) |
-| 4 | Delete a snapshot with confirmation | ✅ Sprint 2 (Lab 2) |
-| 5 | Parse the Instagram export **on the phone** and pre-fill the counts | Backlog |
-| 6 | Compare two snapshots – who unfollowed me | Backlog |
+| 1 | Register, log in, log out; the session survives an app restart (Firebase Auth) | ✅ Sprint 1 |
+| 2 | Live list of my snapshots – loading, empty, error states | ✅ Sprint 2 |
+| 3 | Create / edit a snapshot in one form, errors next to the fields | ✅ Sprint 2 |
+| 4 | Delete a snapshot after a confirmation dialog | ✅ Sprint 2 |
+| E1 | Search by label, note or type (case-insensitive) | ✅ Sprint 2 |
+| E3 | Different empty states: "no snapshots yet" vs. "no results" | ✅ Sprint 2 |
+| E4 | Native Material 3 date picker, future dates disabled | ✅ Sprint 2 |
+| 5 | **Server-side rule** with a visible status: *Pending → Confirmed / Rejected* + reason | ✅ Sprint 3 |
+| 6 | Offline-safe saving: the item shows *Waiting for network* and syncs later | ✅ Sprint 3 |
+| – | Parse the Instagram export on the phone / compare two snapshots | ⏸ Dropped for the course – see [Known limitations](#known-limitations) |
 
-Screens: Login · Register · Snapshot list · Snapshot form (create / edit)
+| Login | My snapshots (status + reason) | Form with validation | Delete confirmation |
+| --- | --- | --- | --- |
+| ![Login](docs/screenshots/login.jpg) | ![List](docs/screenshots/list.jpg) | ![Form](docs/screenshots/form.jpg) | ![Delete](docs/screenshots/delete.jpg) |
 
 ## Tech stack
 
 | Layer | Choice |
 | --- | --- |
-| App framework | Kotlin 2.2 + Jetpack Compose (Material 3), Navigation Compose, min SDK 26 |
-| Backend | Firebase (project `caughtu-se7team`, Spark free plan) |
-| Database | Cloud Firestore, location **eur3 (Europe)**, production mode |
+| App | Kotlin 2.2 + Jetpack Compose (Material 3), Navigation Compose, ViewModel + StateFlow, min SDK 26 |
+| Backend | Firebase (project `caughtu-se7team`, Spark free plan) – **runs locally on the Firebase Emulator Suite** |
+| Database | Cloud Firestore (cloud: eur3 Europe) |
 | Auth | Firebase Authentication (email + password) |
-| Access control | Firestore Security Rules (`firestore.rules`, deployed with `firebase deploy --only firestore:rules`) |
-| Test tools | JUnit 4 (JVM unit tests), Firebase Rules Playground / REST calls for rule scenarios |
+| Access control | Firestore Security Rules – `firestore.rules` |
+| Server-side logic | Cloud Functions 2nd gen, TypeScript – `functions/` (emulator only: Spark has no Functions) |
+| Tests | JUnit 4 + kotlinx-coroutines-test (app) · `node:test` (business rule) · REST scenario script (rules) |
+| CI | GitHub Actions – 3 required checks on `main` |
 
 ## Data model (Cloud Firestore)
 
@@ -81,11 +82,42 @@ Reference data is seeded with `scripts/seed-snapshot-types.sh`; the app can neve
 
 ```mermaid
 flowchart LR
-  A[Android app<br/>Kotlin + Compose] -->|Auth SDK| B[Firebase Authentication]
-  A -->|Firestore SDK| C[(Cloud Firestore)]
+  subgraph App["Android app (Kotlin + Compose)"]
+    UI["ui/ – screens"] --> VM["ViewModels<br/>(StateFlow)"]
+    VM --> DOM["domain/ – pure validators,<br/>list logic"]
+    VM --> REPO["data/ – repository interfaces"]
+    REPO --> FB["Firebase repositories<br/>(only code using Firebase)"]
+  end
+  FB -->|Auth SDK| AUTH[Firebase Auth]
+  FB -->|Firestore SDK<br/>live listener| FS[(Cloud Firestore<br/>+ Security Rules)]
+  FS -->|onDocumentWritten| FN["Cloud Function<br/>checkSnapshotRule"]
+  FN -->|status / rejectReason| FS
 ```
 
-Inside the app: `data` (repositories – the only code that talks to Firebase) · `domain` (pure Kotlin validators and list logic) · `ui` (screens + one ViewModel per screen, Navigation Compose).
+- `ui` never calls Firebase; ViewModels depend on `AuthRepository` / `SnapshotRepository` interfaces (`AppContainer` picks the Firebase implementations, tests pass fakes).
+- Debug builds point the SDKs at the emulators (`CaughtUApp`, `BuildConfig.USE_EMULATORS`).
+
+## Access rules and server logic
+
+**Security Rules** (`firestore.rules`):
+- `snapshots`: only the owner can read, update, delete; `ownerId` must be the signed-in user and can never change; `createdAt` / `updatedAt` must equal the server time; all fields validated like the app's `SnapshotValidator` (lengths, counts, *not following back ≤ following*, export date not in the future, the type must exist).
+- Status workflow: a client creates `pending` only, may keep the status or reset it to `pending`, must reset it when the `label` changes, can never write `confirmed` / `rejected` / `rejectReason`.
+- `snapshotTypes`: read-only for signed-in users. Everything else is denied.
+
+**Business rule** (Cloud Function `checkSnapshotRule`, `functions/src/`): a user may create **at most 5 snapshots in 24 h** and **may not reuse a label within 24 h** (case-insensitive).
+- Runs on every write of a `snapshots` document; returns at once unless `status == "pending"` → no loop.
+- Sets `confirmed`, or `rejected` with a readable `rejectReason`, and `updatedAt`.
+- Deterministic: a record only blocks another if it is confirmed, or pending and earlier (`createdAt`, then id).
+- Writes with a `lastUpdateTime` precondition, so a stale decision never overwrites a newer edit; one log line per decision.
+
+## Definition of Done
+
+A story is done when:
+
+1. It is merged to `main` through a PR that says `Closes #…`, after I review and test my own changes (one-person team, no second reviewer).
+2. It works on a second device (a physical phone or a second emulator), signed in as a second account.
+3. It does not crash on invalid input, screen rotation or Back.
+4. Its acceptance criteria are ticked and its issue is closed.
 
 ## How to run
 
@@ -126,3 +158,21 @@ Add `--export-on-exit` to the start command if you want to keep the data you cre
 - Deploy rules: `firebase deploy --only firestore:rules`
 - Seed reference data in the cloud: `./scripts/seed-snapshot-types.sh` (needs `firebase login` as a project owner)
 - Check the access rules in the cloud: set `RULES_A_EMAIL`, `RULES_A_PASSWORD`, `RULES_B_EMAIL`, `RULES_B_PASSWORD` (two test users) and run `python3 scripts/rules_scenarios.py`
+
+## How to run the tests
+
+```bash
+./gradlew testDebugUnitTest                      # 23 app unit tests (no device, no backend)
+npm --prefix functions test                      # 6 business-rule tests
+firebase emulators:exec --import=./emulator-data "python3 scripts/rules_scenarios.py"   # access scenarios 1–13
+```
+
+CI (`.github/workflows/ci.yml`) runs all three on every pull request and push to `main`: `android-unit-tests`, `functions-build-and-test`, `rules-scenarios`. All are required by the `protect-main` ruleset.
+
+## Known limitations
+
+- **Cloud Functions need the paid Blaze plan**, so the business rule runs only in the Emulator Suite. A `release` build (cloud project) can save snapshots, but they stay *Pending*.
+- **Export parsing and snapshot comparison are not in the Android app.** Parsing usernames on the phone is done by the CaughtU iOS app; the course required a cloud database, and storing usernames in the cloud would break the privacy promise. The Android app therefore stores only counts, entered from an analysis. Issues #2, #5, #6 stay in the Backlog.
+- The debug build reaches the emulators at `10.0.2.2` (Android emulator). On a physical phone, run `adb reverse tcp:8080 tcp:8080 && adb reverse tcp:9099 tcp:9099` and change `EMULATOR_HOST` in `CaughtUApp` to `127.0.0.1`.
+- The business rule reads all of a user's snapshots on each decision – fine for a personal tracker, would need a date-range query + index for hundreds per user.
+- Keep the repository outside an iCloud-synced folder (Desktop/Documents): sync creates `file 2.kt` copies that break builds.
