@@ -11,3 +11,5 @@
 *-debug.log
 node_modules/
 functions/lib/
+# iCloud/Finder duplicate copies ("file 2.ts")
+* [0-9].*
