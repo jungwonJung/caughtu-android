@@ -29,3 +29,14 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: functions/package-lock.json }
       - run: npm ci
       - run: npm test   # tsc build + node:test unit tests of the business rule
+
+  rules-scenarios:   # bonus B4: access-control scenarios 1–13 against the emulators on every PR
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: functions/package-lock.json }
+      - run: npm --prefix functions ci && npm --prefix functions run build
+      - run: npx --yes firebase-tools@15 emulators:exec --project caughtu-se7team --import=./emulator-data "python3 scripts/rules_scenarios.py"

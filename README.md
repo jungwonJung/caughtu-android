@@ -123,4 +123,4 @@ Add `--export-on-exit` to the start command if you want to keep the data you cre
 
 - Deploy rules: `firebase deploy --only firestore:rules`
 - Seed reference data in the cloud: `./scripts/seed-snapshot-types.sh` (needs `firebase login` as a project owner)
-- Check the access rules: set `RULES_A_EMAIL`, `RULES_A_PASSWORD`, `RULES_B_EMAIL`, `RULES_B_PASSWORD` (two test users) and run `python3 scripts/rules_scenarios.py` – prints the 8-scenario results table, exits 1 on any mismatch
+- Check the access rules in the cloud: set `RULES_A_EMAIL`, `RULES_A_PASSWORD`, `RULES_B_EMAIL`, `RULES_B_PASSWORD` (two test users) and run `python3 scripts/rules_scenarios.py`

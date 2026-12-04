@@ -1,20 +1,33 @@
 #!/usr/bin/env python3
-"""Runs the 8 Lab 2 access-control scenarios against the deployed Firestore rules.
+"""Runs the access-control scenarios 1–11 (Lab 2 + Lab 3) against the Firestore rules.
 
 Real REST calls with real user ID tokens (no admin rights), so Security Rules apply.
-Two existing test users are needed; credentials come from the environment, never the repo:
 
+Local emulators (default when FIRESTORE_EMULATOR_HOST is set, e.g. inside `firebase emulators:exec`):
+  uses the seed users alice@caughtu.test / bob@caughtu.test from emulator-data/.
+Cloud project: credentials come from the environment, never the repo:
   RULES_A_EMAIL / RULES_A_PASSWORD   user A (owns the test record)
   RULES_B_EMAIL / RULES_B_PASSWORD   user B (a different user)
 
-Usage:  python3 scripts/rules_scenarios.py   → prints a Markdown results table, exit 1 on any mismatch.
+Usage:
+  firebase emulators:exec --import=./emulator-data "python3 scripts/rules_scenarios.py"
+  python3 scripts/rules_scenarios.py        # cloud, with the RULES_* variables set
+Prints a Markdown results table, exit 1 on any mismatch.
 """
-import json, os, sys, urllib.request, urllib.error
+import json, os, sys, time, urllib.request, urllib.error
 
 PROJECT = "caughtu-se7team"
 API_KEY = json.load(open(os.path.join(os.path.dirname(__file__), "..", "app", "google-services.json")))["client"][0]["api_key"][0]["current_key"]
 DB = f"projects/{PROJECT}/databases/(default)/documents"
-BASE = f"https://firestore.googleapis.com/v1/{DB}"
+EMULATOR = os.environ.get("FIRESTORE_EMULATOR_HOST")
+if EMULATOR:
+    BASE = f"http://{EMULATOR}/v1/{DB}"
+    AUTH = f"http://{os.environ.get('FIREBASE_AUTH_EMULATOR_HOST', '127.0.0.1:9099')}/identitytoolkit.googleapis.com"
+    os.environ.setdefault("RULES_A_EMAIL", "alice@caughtu.test"); os.environ.setdefault("RULES_A_PASSWORD", "test1234")
+    os.environ.setdefault("RULES_B_EMAIL", "bob@caughtu.test"); os.environ.setdefault("RULES_B_PASSWORD", "test1234")
+else:
+    BASE = f"https://firestore.googleapis.com/v1/{DB}"
+    AUTH = "https://identitytoolkit.googleapis.com"
 
 
 def http(method, url, token=None, body=None):
@@ -30,16 +43,17 @@ def http(method, url, token=None, body=None):
 
 
 def sign_in(prefix):
-    status, data = http("POST", f"https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key={API_KEY}",
+    status, data = http("POST", f"{AUTH}/v1/accounts:signInWithPassword?key={API_KEY}",
                         body={"email": os.environ[f"{prefix}_EMAIL"], "password": os.environ[f"{prefix}_PASSWORD"], "returnSecureToken": True})
     if status != 200:
         sys.exit(f"sign-in failed for {prefix}: {data}")
     return data["idToken"], data["localId"]
 
 
-def fields(owner, nfb=25, following=150):
+def fields(owner, nfb=25, following=150, status="pending", label=None):
     return {
-        "ownerId": {"stringValue": owner}, "label": {"stringValue": "Rules test"}, "note": {"stringValue": ""},
+        "ownerId": {"stringValue": owner}, "label": {"stringValue": label or "Rules test " + os.urandom(3).hex()},
+        "note": {"stringValue": ""}, "status": {"stringValue": status},
         "typeId": {"stringValue": "weekly"}, "typeName": {"stringValue": "Weekly check"},
         "exportedAt": {"timestampValue": "2026-11-01T00:00:00Z"},
         "followerCount": {"integerValue": "120"}, "followingCount": {"integerValue": str(following)},
@@ -57,6 +71,17 @@ def commit(token, doc_path, flds, mask=None, create=True):
         write["updateMask"] = {"fieldPaths": mask}
         write["currentDocument"] = {"exists": True}
     return http("POST", f"{BASE}:commit", token, {"writes": [write]})[0]
+
+
+def wait_for_server_decision(token, doc, seconds=20):
+    """Polls until the Cloud Function has replaced 'pending' (needs the Functions emulator)."""
+    status = "pending"
+    for _ in range(seconds * 2):
+        status = http("GET", f"{BASE}/snapshots/{doc}", token)[1].get("fields", {}).get("status", {}).get("stringValue")
+        if status != "pending":
+            break
+        time.sleep(0.5)
+    return status
 
 
 def new_id():
@@ -85,13 +110,34 @@ def main():
          http("PATCH", f"{BASE}/snapshotTypes/{new_id()}", a_tok, {"fields": {"name": {"stringValue": "Hacked"}}})[0]),
         ("8", "Read a reference record as a signed-in user", "Allowed", http("GET", f"{BASE}/snapshotTypes/weekly", a_tok)[0]),
     ]
-    # Control for 6: the same kind of update without touching ownerId is allowed.
-    rows.append(("6b", "Update own record, changing only the label (control)", "Allowed",
-                 commit(a_tok, f"snapshots/{rec}", {"label": {"stringValue": "Rules test edited"}}, mask=["label"], create=False)))
+    # Control for 6: the same kind of update without touching ownerId is allowed (label change → pending).
+    rows.append(("6b", "Update own record, changing the label and setting pending (control)", "Allowed",
+                 commit(a_tok, f"snapshots/{rec}", {"label": {"stringValue": "Rules test edited " + os.urandom(3).hex()},
+                                                     "status": {"stringValue": "pending"}}, mask=["label", "status"], create=False)))
+
+    # Lab 3 – status workflow (R5).
+    rows.append(("9", "Create a record with status confirmed", "Denied",
+                 commit(a_tok, f"snapshots/{new_id()}", fields(a_uid, status="confirmed"))))
+    pend = new_id()
+    commit(a_tok, f"snapshots/{pend}", fields(a_uid))
+    rows.append(("10", "Update own record from pending to confirmed", "Denied",
+                 commit(a_tok, f"snapshots/{pend}", {"status": {"stringValue": "confirmed"}}, mask=["status"], create=False)))
+    status = wait_for_server_decision(a_tok, pend)  # the Cloud Function confirms it
+    rows.append(("11", f"Change a key field (label) of a confirmed record and keep it confirmed [record is {status}]", "Denied",
+                 commit(a_tok, f"snapshots/{pend}", {"label": {"stringValue": "Renamed " + os.urandom(3).hex()},
+                                                      "status": {"stringValue": "confirmed"}}, mask=["label", "status"], create=False)))
+    rows.append(("11b", "Same label change, resetting status to pending (control)", "Allowed",
+                 commit(a_tok, f"snapshots/{pend}", {"label": {"stringValue": "Renamed " + os.urandom(3).hex()},
+                                                      "status": {"stringValue": "pending"}}, mask=["label", "status"], create=False)))
+    rows.append(("12", "Write rejectReason from the client", "Denied",
+                 commit(a_tok, f"snapshots/{pend}", {"rejectReason": {"stringValue": "fake"}}, mask=["rejectReason"], create=False)))
+    rows.append(("13", "Set an unknown status value", "Denied",
+                 commit(a_tok, f"snapshots/{pend}", {"status": {"stringValue": "approved"}}, mask=["status"], create=False)))
+    http("DELETE", f"{BASE}/snapshots/{pend}", a_tok)
 
     # Cleanup: A deletes the test record (owner delete is allowed).
     cleanup = http("DELETE", f"{BASE}/snapshots/{rec}", a_tok)[0]
-    rows.append(("9", "Delete own record (cleanup)", "Allowed", cleanup))
+    rows.append(("D", "Delete own record (cleanup)", "Allowed", cleanup))
 
     ok = True
     print("| # | Scenario | Expected | HTTP | Result |\n|---|---|---|---|---|")
