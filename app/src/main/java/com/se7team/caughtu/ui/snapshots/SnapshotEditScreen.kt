@@ -40,6 +40,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -149,7 +152,13 @@ private fun DateField(millis: Long?, error: String?, onSelect: (Long?) -> Unit) 
             modifier = Modifier.fillMaxWidth(),
         )
         // Transparent overlay so a tap anywhere on the field opens the picker.
-        Box(Modifier.matchParentSize().clickable { open = true })
+        // It covers the text field, so it also carries what a screen reader should announce.
+        val spoken = "Export date: " + (millis?.let(::formatDate) ?: "not set") + (error?.let { ". $it" } ?: "")
+        Box(
+            Modifier.matchParentSize()
+                .clickable(onClickLabel = "pick export date", role = Role.Button) { open = true }
+                .semantics { contentDescription = spoken },
+        )
     }
     if (open) {
         val pickerState = rememberDatePickerState(
