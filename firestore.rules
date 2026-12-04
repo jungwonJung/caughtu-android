@@ -19,9 +19,10 @@ service cloud.firestore {
     function validSnapshot(d) {
       let fields = ['ownerId', 'label', 'note', 'typeId', 'typeName', 'exportedAt',
                     'followerCount', 'followingCount', 'notFollowingBackCount',
-                    'createdAt', 'updatedAt'];
+                    'status', 'createdAt', 'updatedAt'];
       return d.keys().hasAll(fields)                       // required fields
-          && d.keys().hasOnly(fields)                      // only allowed fields
+          && d.keys().hasOnly(fields.concat(['rejectReason'])) // only allowed fields (rejectReason: server only)
+          && d.status in ['pending', 'confirmed', 'rejected'] // allowed status values
           && d.ownerId is string
           && d.label is string && d.label.size() >= 1 && d.label.size() <= 40
           && d.note is string && d.note.size() <= 200
@@ -36,6 +37,15 @@ service cloud.firestore {
           && d.updatedAt == request.time;                  // server clock only
     }
 
+    // R5: the client may keep the status or reset it to pending – never confirm or reject.
+    // Changing the rule field (label) must reset it to pending. rejectReason is written by the server only.
+    function validStatusChange(next, prev) {
+      let changed = next.diff(prev).affectedKeys();
+      return (next.status == prev.status || next.status == 'pending')
+          && (!changed.hasAny(['label']) || next.status == 'pending')
+          && !changed.hasAny(['rejectReason']);
+    }
+
     // Reference data: readable by signed-in users, writable by nobody from the app.
     match /snapshotTypes/{typeId} {
       allow read: if signedIn();
@@ -45,14 +55,18 @@ service cloud.firestore {
     match /snapshots/{snapshotId} {
       allow read, delete: if isOwner(resource.data);
 
+      // R5: the client creates pending snapshots only; the Cloud Function decides.
       allow create: if isOwner(request.resource.data)
                     && validSnapshot(request.resource.data)
+                    && request.resource.data.status == 'pending'
+                    && !('rejectReason' in request.resource.data)
                     && request.resource.data.createdAt == request.time;
 
       allow update: if isOwner(resource.data)
                     && request.resource.data.ownerId == resource.data.ownerId
                     && request.resource.data.createdAt == resource.data.createdAt
-                    && validSnapshot(request.resource.data);
+                    && validSnapshot(request.resource.data)
+                    && validStatusChange(request.resource.data, resource.data);
     }
 
     // Everything else is denied by default.
