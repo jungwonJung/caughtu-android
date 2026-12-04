@@ -4,7 +4,7 @@
 
 **Solution:** CaughtU works from the official Instagram *"Download your information"* export – no Instagram login, no password sharing. The CaughtU analysis gives three numbers (followers, following, *don't follow you back*); this Android app saves each analysis as a **snapshot** in the cloud, so a student can track the numbers over time, search them and compare checks. **Privacy:** only the counts and the student's own label/note go to the cloud – never the export file or any username.
 
-📊 Slides: [`docs/presentation.pdf`](docs/presentation.pdf) · 🎬 Demo video (2–3 min): **TODO – add link**
+📊 Slides: [`docs/presentation.pdf`](docs/presentation.pdf) · 🎬 Demo video (2 min): [`docs/demo.mp4`](docs/demo.mp4) – register → Pending → Confirmed → Rejected + reason → edit re-check → search, delete → data and function log in the Emulator UI
 
 ## Team – se7team
 
