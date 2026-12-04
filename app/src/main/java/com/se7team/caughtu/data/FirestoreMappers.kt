@@ -27,6 +27,7 @@ internal fun DocumentSnapshot.toSnapshot() = Snapshot(
     notFollowingBackCount = getLong("notFollowingBackCount") ?: 0L,
     status = SnapshotStatus.from(getString("status")),
     rejectReason = getString("rejectReason"),
+    isWaitingForNetwork = metadata.hasPendingWrites(),
     createdAt = millis("createdAt"),
     updatedAt = millis("updatedAt"),
 )
