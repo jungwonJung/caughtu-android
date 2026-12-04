@@ -8,3 +8,6 @@
 .externalNativeBuild
 .cxx
 .kotlin
+*-debug.log
+node_modules/
+functions/lib/

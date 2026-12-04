@@ -87,13 +87,34 @@ Inside the app: `data` (repositories – the only code that talks to Firebase) �
 
 ## How to run
 
-1. Install Android Studio (latest stable) with an emulator image that includes Google Play.
-2. `git clone https://github.com/jungwonJung/caughtu-android.git` and open the folder in Android Studio.
-3. `app/google-services.json` is committed, so the Firebase project `caughtu-se7team` works out of the box.
-4. Wait for Gradle sync, then **Run ▶ app** (min SDK 26).
+Everything runs locally on the Firebase Emulator Suite – no Firebase account, no paid plan, no internet needed for the backend.
 
-### Backend (maintainers)
+**Prerequisites:** Android Studio (latest stable) with an Android emulator image · JDK 21 (Android Studio's bundled `jbr` works: `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"` on macOS) · Node.js 20+ · Firebase CLI: `npm install -g firebase-tools`
+
+```bash
+# 1. Get the code
+git clone https://github.com/jungwonJung/caughtu-android.git
+cd caughtu-android
+
+# 2. Start the backend with the seed data (keep this terminal open)
+firebase emulators:start --import=./emulator-data
+```
+
+3. Open the folder in Android Studio, wait for Gradle sync, pick an **Android emulator** and press **Run ▶ app** (the `debug` build).
+4. Log in with a seed user: `alice@caughtu.test` / `test1234` or `bob@caughtu.test` / `test1234` (these accounts exist only in the local emulator).
+5. See the data in the Emulator UI: <http://127.0.0.1:4000> (Firestore and Authentication tabs).
+
+| Build | Backend | Switched by |
+| --- | --- | --- |
+| `debug` | Local emulators (Auth `9099`, Firestore `8080`) at `10.0.2.2` = the host PC seen from the Android emulator | `BuildConfig.USE_EMULATORS = true` (`app/build.gradle.kts`) |
+| `release` | Cloud project `caughtu-se7team` | `BuildConfig.USE_EMULATORS = false` |
+
+Seed data (`emulator-data/`): the `snapshotTypes` reference collection and the 2 test users. To change it, start the emulators **without** `--import` and run `./scripts/seed-emulator.sh`.
+
+Add `--export-on-exit` to the start command if you want to keep the data you create between runs.
+
+### Cloud project (maintainers)
 
 - Deploy rules: `firebase deploy --only firestore:rules`
-- Seed reference data: `./scripts/seed-snapshot-types.sh` (needs `firebase login` as a project owner)
+- Seed reference data in the cloud: `./scripts/seed-snapshot-types.sh` (needs `firebase login` as a project owner)
 - Check the access rules: set `RULES_A_EMAIL`, `RULES_A_PASSWORD`, `RULES_B_EMAIL`, `RULES_B_PASSWORD` (two test users) and run `python3 scripts/rules_scenarios.py` – prints the 8-scenario results table, exits 1 on any mismatch

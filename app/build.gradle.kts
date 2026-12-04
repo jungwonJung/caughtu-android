@@ -23,7 +23,12 @@ android {
     }
 
     buildTypes {
+        // Debug builds talk to the local Firebase Emulator Suite, release builds to the cloud project.
+        debug {
+            buildConfigField("boolean", "USE_EMULATORS", "true")
+        }
         release {
+            buildConfigField("boolean", "USE_EMULATORS", "false")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -37,6 +42,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
