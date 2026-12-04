@@ -61,6 +61,8 @@ Who sets a field: **user** = typed or picked in the form · **app** = written by
 | `followerCount` | number (int) | user | ≥ 0 |
 | `followingCount` | number (int) | user | ≥ 0 |
 | `notFollowingBackCount` | number (int) | user | ≥ 0 and ≤ `followingCount` |
+| `status` | string | app → **server** | `pending` on every create/save (app); `confirmed` / `rejected` only by the Cloud Function |
+| `rejectReason` | string | **server** | readable reason, only while `rejected` |
 | `createdAt` | timestamp | server | set once on create, never changed |
 | `updatedAt` | timestamp | server | set on create and on every update |
 

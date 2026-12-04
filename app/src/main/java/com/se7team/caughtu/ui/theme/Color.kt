@@ -6,3 +6,4 @@ import androidx.compose.ui.graphics.Color
 val Purple = Color(0xFFA855F7)
 val Background = Color(0xFF0D0D0F)
 val Surface = Color(0xFF1A1A1F)
+val StatusGreen = Color(0xFF4ADE80)

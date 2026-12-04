@@ -5,6 +5,7 @@ import com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior
 import com.google.firebase.firestore.FieldValue
 import com.se7team.caughtu.data.model.Snapshot
 import com.se7team.caughtu.data.model.SnapshotInput
+import com.se7team.caughtu.data.model.SnapshotStatus
 import com.se7team.caughtu.data.model.SnapshotType
 import com.google.firebase.Timestamp
 import java.util.Date
@@ -24,6 +25,8 @@ internal fun DocumentSnapshot.toSnapshot() = Snapshot(
     followerCount = getLong("followerCount") ?: 0L,
     followingCount = getLong("followingCount") ?: 0L,
     notFollowingBackCount = getLong("notFollowingBackCount") ?: 0L,
+    status = SnapshotStatus.from(getString("status")),
+    rejectReason = getString("rejectReason"),
     createdAt = millis("createdAt"),
     updatedAt = millis("updatedAt"),
 )
@@ -35,7 +38,10 @@ internal fun DocumentSnapshot.toSnapshotType() = SnapshotType(
     order = getLong("order") ?: 0L,
 )
 
-/** Fields the user controls. Used for both create and update. */
+/**
+ * Fields the user controls. Used for both create and update.
+ * Every save sets status back to pending, so the server checks the business rule again (R3).
+ */
 internal fun SnapshotInput.toFields(): Map<String, Any> = mapOf(
     "label" to label.trim(),
     "note" to note.trim(),
@@ -45,5 +51,6 @@ internal fun SnapshotInput.toFields(): Map<String, Any> = mapOf(
     "followerCount" to followerCount,
     "followingCount" to followingCount,
     "notFollowingBackCount" to notFollowingBackCount,
+    "status" to SnapshotStatus.PENDING.value,
     "updatedAt" to FieldValue.serverTimestamp(),
 )
