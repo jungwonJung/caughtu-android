@@ -19,3 +19,13 @@ jobs:
         with:
           name: android-unit-test-report
           path: app/build/reports/tests/testDebugUnitTest/
+
+  functions-build-and-test:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: functions } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: functions/package-lock.json }
+      - run: npm ci
+      - run: npm test   # tsc build + node:test unit tests of the business rule

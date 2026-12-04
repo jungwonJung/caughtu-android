@@ -96,17 +96,23 @@ Everything runs locally on the Firebase Emulator Suite – no Firebase account, 
 git clone https://github.com/jungwonJung/caughtu-android.git
 cd caughtu-android
 
-# 2. Start the backend with the seed data (keep this terminal open)
+# 2. Build the server-side logic (Cloud Functions, TypeScript)
+npm --prefix functions ci
+npm --prefix functions run build
+
+# 3. Start the backend with the seed data (keep this terminal open)
 firebase emulators:start --import=./emulator-data
 ```
 
-3. Open the folder in Android Studio, wait for Gradle sync, pick an **Android emulator** and press **Run ▶ app** (the `debug` build).
-4. Log in with a seed user: `alice@caughtu.test` / `test1234` or `bob@caughtu.test` / `test1234` (these accounts exist only in the local emulator).
-5. See the data in the Emulator UI: <http://127.0.0.1:4000> (Firestore and Authentication tabs).
+4. Open the folder in Android Studio, wait for Gradle sync, pick an **Android emulator** and press **Run ▶ app** (the `debug` build).
+5. Log in with a seed user: `alice@caughtu.test` / `test1234` or `bob@caughtu.test` / `test1234` (these accounts exist only in the local emulator).
+6. See the data and the function logs in the Emulator UI: <http://127.0.0.1:4000> (Firestore, Authentication and Logs tabs).
+
+While you change `functions/src`, run `npm --prefix functions run build:watch` in a second terminal – the emulator reloads the function automatically.
 
 | Build | Backend | Switched by |
 | --- | --- | --- |
-| `debug` | Local emulators (Auth `9099`, Firestore `8080`) at `10.0.2.2` = the host PC seen from the Android emulator | `BuildConfig.USE_EMULATORS = true` (`app/build.gradle.kts`) |
+| `debug` | Local emulators (Auth `9099`, Firestore `8080`, Functions `5001`) at `10.0.2.2` = the host PC seen from the Android emulator | `BuildConfig.USE_EMULATORS = true` (`app/build.gradle.kts`) |
 | `release` | Cloud project `caughtu-se7team` | `BuildConfig.USE_EMULATORS = false` |
 
 Seed data (`emulator-data/`): the `snapshotTypes` reference collection and the 2 test users. To change it, start the emulators **without** `--import` and run `./scripts/seed-emulator.sh`.
