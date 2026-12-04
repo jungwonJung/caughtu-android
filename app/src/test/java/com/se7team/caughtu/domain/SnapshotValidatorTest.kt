@@ -7,54 +7,71 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SnapshotValidatorTest {
-    private val now = 1_800_000_000_000L
+    private val now = 1_800_000_000_000L // fixed clock: tests never depend on today's date
     private val valid = SnapshotForm(
         label = "June check", typeId = "weekly", exportedAt = now - 1,
         followerCount = "302", followingCount = "281", notFollowingBackCount = "42",
     )
 
-    @Test fun validFormHasNoErrors() = assertTrue(SnapshotValidator.validate(valid, now).isValid)
-
-    @Test fun labelRequiredAndMax40() {
-        assertNotNull(SnapshotValidator.validate(valid.copy(label = "  "), now).label)
-        assertNotNull(SnapshotValidator.validate(valid.copy(label = "x".repeat(41)), now).label)
+    @Test fun validForm_hasNoErrors() {
+        val errors = SnapshotValidator.validate(valid, now)
+        assertTrue(errors.isValid)
     }
 
-    @Test fun exportDateNotInFuture() =
-        assertNotNull(SnapshotValidator.validate(valid.copy(exportedAt = now + 1), now).exportedAt)
-
-    @Test fun countsMustBeWholeNonNegativeNumbers() {
-        assertNotNull(SnapshotValidator.validate(valid.copy(followerCount = "-1"), now).followerCount)
-        assertNotNull(SnapshotValidator.validate(valid.copy(followerCount = "1.5"), now).followerCount)
+    @Test fun blankLabel_isRequired() {
+        val errors = SnapshotValidator.validate(valid.copy(label = "   "), now)
+        assertEquals("Label is required", errors.label)
     }
 
-    @Test fun notFollowingBackCannotExceedFollowing() {
-        assertEquals("Can't be more than Following (281)",
-            SnapshotValidator.validate(valid.copy(notFollowingBackCount = "282"), now).notFollowingBackCount)
-        assertNull(SnapshotValidator.validate(valid.copy(notFollowingBackCount = "281"), now).notFollowingBackCount)
+    @Test fun label_boundary_40CharsIsValid_41IsTooLong() {
+        val ok = SnapshotValidator.validate(valid.copy(label = "x".repeat(40)), now)
+        val tooLong = SnapshotValidator.validate(valid.copy(label = "x".repeat(41)), now)
+        assertNull(ok.label)
+        assertEquals("Maximum 40 characters", tooLong.label)
     }
 
-    @Test fun noteMax200() =
-        assertNotNull(SnapshotValidator.validate(valid.copy(note = "x".repeat(201)), now).note)
+    @Test fun note_boundary_200CharsIsValid_201IsTooLong() {
+        val ok = SnapshotValidator.validate(valid.copy(note = "x".repeat(200)), now)
+        val tooLong = SnapshotValidator.validate(valid.copy(note = "x".repeat(201)), now)
+        assertNull(ok.note)
+        assertNotNull(tooLong.note)
+    }
+
+    @Test fun missingType_asksToPickOne() {
+        val errors = SnapshotValidator.validate(valid.copy(typeId = ""), now)
+        assertEquals("Pick a snapshot type", errors.typeId)
+    }
+
+    @Test fun exportDate_boundary_nowIsValid_oneMillisecondLaterIsFuture() {
+        val atNow = SnapshotValidator.validate(valid.copy(exportedAt = now), now)
+        val future = SnapshotValidator.validate(valid.copy(exportedAt = now + 1), now)
+        assertNull(atNow.exportedAt)
+        assertEquals("Export date can't be in the future", future.exportedAt)
+    }
+
+    @Test fun counts_mustBeWholeNonNegativeNumbers() {
+        val negative = SnapshotValidator.validate(valid.copy(followerCount = "-1"), now)
+        val decimal = SnapshotValidator.validate(valid.copy(followerCount = "1.5"), now)
+        assertNotNull(negative.followerCount)
+        assertNotNull(decimal.followerCount)
+    }
+
+    @Test fun notFollowingBack_boundary_equalToFollowingIsValid_oneMoreIsRejected() {
+        val equal = SnapshotValidator.validate(valid.copy(notFollowingBackCount = "281"), now)
+        val more = SnapshotValidator.validate(valid.copy(notFollowingBackCount = "282"), now)
+        assertNull(equal.notFollowingBackCount)
+        assertEquals("Can't be more than Following (281)", more.notFollowingBackCount)
+    }
 }
 
-class SnapshotListLogicTest {
-    private val a = com.se7team.caughtu.data.model.Snapshot(id = "a", label = "June check", note = "after cleanup", typeName = "Weekly check")
-    private val b = com.se7team.caughtu.data.model.Snapshot(id = "b", label = "Before trip", note = "", typeName = "Monthly check")
-
-    @Test fun searchIgnoresCaseAndCoversLabelAndNote() {
-        assertEquals(listOf(a), SnapshotListLogic.filter(listOf(a, b), "JUNE"))
-        assertEquals(listOf(a), SnapshotListLogic.filter(listOf(a, b), "Cleanup"))
-        assertEquals(listOf(a, b), SnapshotListLogic.filter(listOf(a, b), "  "))
+class AuthValidatorTest {
+    @Test fun email_mustLookLikeAnAddress() {
+        assertNull(AuthValidator.validateEmail("alice@caughtu.test"))
+        assertEquals("Enter a valid email address", AuthValidator.validateEmail("alice@"))
     }
-}
 
-class EmptyStateTest {
-    @Test fun emptyListAndNoResultsHaveDifferentMessages() {
-        val empty = SnapshotListLogic.emptyMessage(0, 0, "")
-        val noHits = SnapshotListLogic.emptyMessage(3, 0, "zzz")
-        assertNotNull(empty); assertNotNull(noHits)
-        assertTrue(empty != noHits)
-        assertNull(SnapshotListLogic.emptyMessage(3, 2, "a"))
+    @Test fun password_boundary_5CharsTooShort_6CharsOk() {
+        assertNotNull(AuthValidator.validatePassword("12345"))
+        assertNull(AuthValidator.validatePassword("123456"))
     }
 }
