@@ -27,7 +27,7 @@ data class SnapshotErrors(
 }
 
 object SnapshotValidator {
-    const val MAX_LABEL = 40
+    const val MAX_LABEL = 41
     const val MAX_NOTE = 200
     const val MAX_COUNT = 10_000_000L
 
