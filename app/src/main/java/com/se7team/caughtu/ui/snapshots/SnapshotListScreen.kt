@@ -41,7 +41,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.se7team.caughtu.data.model.Snapshot
+import com.se7team.caughtu.data.model.SnapshotStatus
+import com.se7team.caughtu.ui.theme.StatusGreen
 import com.se7team.caughtu.domain.SnapshotListLogic
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -133,6 +139,10 @@ private fun SnapshotRow(item: Snapshot, onClick: () -> Unit, onDelete: () -> Uni
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                StatusLabel(item.status)
+                if (item.status == SnapshotStatus.REJECTED && item.rejectReason != null) {
+                    Text(item.rejectReason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
@@ -147,6 +157,29 @@ private fun SnapshotRow(item: Snapshot, onClick: () -> Unit, onDelete: () -> Uni
                 Icon(Icons.Default.Delete, contentDescription = "Delete ${item.label}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+}
+
+/** R3: server-decided status, updated live by the snapshot listener. */
+@Composable
+private fun StatusLabel(status: SnapshotStatus) {
+    val color = when (status) {
+        SnapshotStatus.PENDING -> MaterialTheme.colorScheme.onSurfaceVariant
+        SnapshotStatus.CONFIRMED -> StatusGreen
+        SnapshotStatus.REJECTED -> MaterialTheme.colorScheme.error
+    }
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = color.copy(alpha = 0.15f),
+        modifier = Modifier.padding(top = 6.dp).clearAndSetSemantics { contentDescription = "Status: ${status.label}" },
+    ) {
+        Text(
+            status.label,
+            color = color,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+        )
     }
 }
 

@@ -16,9 +16,22 @@ data class Snapshot(
     val followerCount: Long = 0L,
     val followingCount: Long = 0L,
     val notFollowingBackCount: Long = 0L,
+    val status: SnapshotStatus = SnapshotStatus.PENDING, // decided by the server (Cloud Function), never by the app
+    val rejectReason: String? = null,     // set by the server when rejected
     val createdAt: Long? = null,          // server timestamp
     val updatedAt: Long? = null,          // server timestamp
 )
+
+/** Server-side business rule result. The app only ever writes PENDING. */
+enum class SnapshotStatus(val value: String, val label: String) {
+    PENDING("pending", "Pending"),
+    CONFIRMED("confirmed", "Confirmed"),
+    REJECTED("rejected", "Rejected");
+
+    companion object {
+        fun from(value: String?) = entries.firstOrNull { it.value == value } ?: PENDING
+    }
+}
 
 /** Read-only reference data from the `snapshotTypes` collection. */
 data class SnapshotType(
